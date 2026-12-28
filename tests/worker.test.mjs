@@ -25,6 +25,7 @@ test("G2B normal response keeps source rows and reports filter diagnostics", asy
   mockFetch(() => Response.json(g2bPayload([g2bRow({}), g2bRow({ bidNtceNo: "R2", bidNtceNm: "도로 포장 공사" })])));
   const r = await call("/api/g2b");
   assert.equal(r.body.ok, true); assert.equal(r.body.count, 1, "non-media title filtered out");
+  assert.equal(r.body.rawCount, 2); assert.equal(r.body.mappedCount, 2); assert.equal(r.body.filteredCount, 1); assert.equal(r.body.excludedCount, 1);
   assert.equal(r.body.items[0].id, "g2b-R1-000");
 });
 
@@ -124,6 +125,21 @@ test("G2B gateway range error is returned as a readable API error", async () => 
   const r = await call("/api/g2b");
   assert.equal(r.status, 502);
   assert.match(r.body.error, /입력범위값 초과 에러/);
+});
+
+
+test("G2B relevance filter keeps media tenders and excludes operational noise", async () => {
+  mockFetch(() => Response.json({ response: { header: { resultCode: "00" }, body: { totalCount: 3, items: [
+    g2bRow({ bidNtceNo: "MEDIA", bidNtceNm: "2027년 온라인 홍보 콘텐츠 제작 용역" }),
+    g2bRow({ bidNtceNo: "EVENT", bidNtceNm: "2027년 과학문화 행사 통합 운영 대행 용역" }),
+    g2bRow({ bidNtceNo: "NOISE", bidNtceNm: "2027년 청사 청소관리 대행 용역" }),
+  ] } } }));
+  const r = await call("/api/g2b");
+  assert.equal(r.body.rawCount, 3);
+  assert.equal(r.body.mappedCount, 3);
+  assert.equal(r.body.filteredCount, 2);
+  assert.equal(r.body.excludedCount, 1);
+  assert.deepEqual(r.body.items.map(item => item.id), ["g2b-MEDIA-0", "g2b-EVENT-0"]);
 });
 
 test("Bizinfo supports documented jsonArray.item object shape and total count", async () => {
