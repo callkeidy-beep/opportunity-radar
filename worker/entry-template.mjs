@@ -57,57 +57,12 @@ function toG2BItem(x) {
   const org=x.ntceInsttNm||x.dminsttNm||"나라장터 공고기관";
   const detail=x.bidNtceDtlUrl||"https://www.g2b.go.kr/";
   const field=/광고|홍보|마케팅|브랜딩|캠페인|프로모션/.test(title)?"광고·마케팅":/행사|축제|공연|전시|마라톤|스포츠|포럼|컨퍼런스|박람회|콘서트|세미나|기념식|시상식|이벤트/.test(title)?"행사·축제":"콘텐츠·미디어";
-  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:mediaFitScore(title),open:close?new Date(close+"T23:59:59+09:00")>=new Date():null,link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
-}
-function responseRows(payload) {
-  const body=payload?.response?.body;
-  let rows=body?.items??body?.item??[];
-  if (!Array.isArray(rows) && rows && typeof rows==="object" && rows.item!==undefined) rows=rows.item;
-  return Array.isArray(rows)?rows:rows&&typeof rows==="object"?[rows]:[];
-}
-async function fetchG2BEligibility(env, operation, item) {
-  const u=new URL("https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/"+operation);
-  for(const [k,v] of Object.entries({serviceKey:env.G2B_SERVICE_KEY,type:"json",inqryDiv:"2",bidNtceNo:item.id.replace(/^g2b-/,"").replace(/-\d+$/,""),bidNtceOrd:item.id.match(/-(\d+)$/)?.[1]||"000",pageNo:"1",numOfRows:"100"})) u.searchParams.set(k,v);
-  try {
-    const upstream=await fetch(u.toString(),{headers:{accept:"application/json"},cf:{cacheTtl:300,cacheEverything:true},signal:AbortSignal.timeout(10000)});
-    if(!upstream.ok) return {error:"HTTP "+upstream.status};
-    const parsed=await readJsonOrApiError(upstream,"나라장터 참가자격 상세 API");
-    if(parsed.error) return {error:parsed.error};
-    const payload=parsed.payload;
-    const header=payload?.response?.header;
-    if(header && !["00","0"].includes(String(header.resultCode))) return {error:String(header.resultMsg||header.resultCode)};
-    const gateway=payload?.["nkoneps.com.response.ResponseError"];
-    if(gateway) return {error:safeUpstreamMessage(gateway,env.G2B_SERVICE_KEY)};
-    return {rows:responseRows(payload)};
-  } catch { return {error:"상세 자격정보 API 연결 실패"}; }
-}
-async function enrichG2BEligibility(env, items) {
-  const delayMs=env.G2B_DETAIL_DELAY_MS!==undefined?Math.max(0,Number(env.G2B_DETAIL_DELAY_MS)||0):1100;
-  const maxChecks=5;
-  const eligibleCandidates=items.filter(item=>item.open===true).slice(0,maxChecks);
-  const checked=new Map();
-  let lastCallAt=0;
-  const pacedFetch=async(operation,item)=>{
-    const wait=delayMs-(Date.now()-lastCallAt);
-    if(lastCallAt&&wait>0) await new Promise(resolve=>setTimeout(resolve,wait));
-    const result=await fetchG2BEligibility(env,operation,item);
-    lastCallAt=Date.now();
-    return result;
-  };
-  for(const item of eligibleCandidates){
-    const licenses=await pacedFetch("getBidPblancListInfoLicenseLimit02",item);
-    const regions=await pacedFetch("getBidPblancListInfoPrtcptPsblRgn02",item);
-    if(licenses.error||regions.error){
-      checked.set(item.id,{...item,eligibilityStatus:"확인 필요",eligibilityDetailError:[licenses.error,regions.error].filter(Boolean).join(" / "),requirements:"입찰참가자격·면허제한·참가지역 상세 API 확인에 실패했습니다. 공고 원문과 제안요청서를 확인해야 합니다."});
-      continue;
-    }
-    const licenseRows=licenses.rows||[], regionRows=regions.rows||[];
-    const licenseNames=[...new Set(licenseRows.flatMap(row=>[row.lcnsLmtNm,row.permsnIndstrytyList,row.indstrytyNm].filter(Boolean).map(String)))];
-    const regionNames=[...new Set(regionRows.map(row=>row.prtcptPsblRgnNm||row.prtcptLmtRgnNm).filter(Boolean).map(String))];
-    const detail=[licenseNames.length?"면허·업종 제한: "+licenseNames.join(", "):"면허·업종 제한정보 응답 없음",regionNames.length?"참가 가능 지역: "+regionNames.join(", "):"참가 가능 지역정보 응답 없음"];
-    checked.set(item.id,{...item,eligibilityStatus:"상세정보 수신",licenseRestrictionCount:licenseRows.length,eligibleRegionCount:regionRows.length,licenseRestrictions:licenseNames,eligibleRegions:regionNames,requirements:detail.join(" / ")+" — 최종 자격은 공고문·첨부 제안요청서 원문 대조 필요"});
-  }
-  return items.map(item=>checked.get(item.id)||{...item,eligibilityStatus:item.open===true?"확인 대기":item.open===false?"마감":"기한 미확인",requirements:"참가자격 상세 조회 대기. 공고 원문과 제안요청서에서 자격·실적·지역 조건 확인 필요."});
+  const licenseRestrictions=[x.lcnsLmtNm,x.permsnIndstrytyList,x.indstrytyNm].filter(Boolean).map(String);
+  const eligibleRegions=[x.prtcptPsblRgnNm,x.prtcptLmtRgnNm].filter(Boolean).map(String);
+  const qualificationFields=[...licenseRestrictions,...eligibleRegions];
+  const eligibilityStatus=qualificationFields.length?"목록 자격조건 수신":"원문 대조 필요";
+  const qualificationText=[licenseRestrictions.length?"업종·면허: "+licenseRestrictions.join(", "):"업종·면허 제한정보 미제공",eligibleRegions.length?"참가 가능 지역: "+eligibleRegions.join(", "):"참가 지역정보 미제공"].join(" / ");
+  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:mediaFitScore(title),open:close?new Date(close+"T23:59:59+09:00")>=new Date():null,link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,eligibilityStatus,licenseRestrictions,eligibleRegions,requirements:qualificationText+" / 유사 실적·공동수급·제출 서류·평가 기준은 공고 원문 및 제안요청서 대조 필요",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
 }
 async function getG2B(env) {
   if (!env.G2B_SERVICE_KEY) return response({ok:false,source:"나라장터",error:"API 서비스 키가 설정되지 않았습니다.",items:[]},503);
@@ -157,12 +112,11 @@ async function getG2B(env) {
   const duplicateCount=mappedAll.length-mapped.length;
   const filtered=mapped.filter(item=>isMediaOpportunity(item.title,item.description));
   const items=filtered.slice(0,250);
-  const enriched=await enrichG2BEligibility(env,items);
-  const openCount=enriched.filter(item=>item.open===true).length;
-  const closedCount=enriched.filter(item=>item.open===false).length;
-  const unknownCount=enriched.filter(item=>item.open==null).length;
+  const openCount=items.filter(item=>item.open===true).length;
+  const closedCount=items.filter(item=>item.open===false).length;
+  const unknownCount=items.filter(item=>item.open==null).length;
   const truncated=targetPages<totalPages;
-  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:enriched.length,rawCount:rows.length,mappedCount:mapped.length,duplicateCount,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,unknownCount,eligibilityDetailFetchedCount:enriched.filter(item=>item.eligibilityStatus==="상세정보 수신").length,eligibilityPendingCount:enriched.filter(item=>item.eligibilityStatus==="확인 대기").length,eligibilityErrorCount:enriched.filter(item=>item.eligibilityStatus==="확인 필요").length,eligibilityReviewCount:enriched.length,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,pageLimit,partial:!!pageError||truncated,warning:pageError||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 페이지 상한 "+pageLimit+"에 도달했습니다."):null),items:enriched});
+  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,duplicateCount,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,unknownCount,eligibilityListedCount:items.filter(item=>item.eligibilityStatus==="목록 자격조건 수신").length,eligibilityReviewCount:items.length,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,pageLimit,partial:!!pageError||truncated,warning:pageError||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 페이지 상한 "+pageLimit+"에 도달했습니다."):null),items});
 }
 
 function recentTradeMonths() {
