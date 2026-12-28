@@ -67,7 +67,8 @@ test("G2B 200 with HTML page is a failure", async () => {
 test("deadline today (KST) is still open; yesterday is closed", async () => {
   mockFetch(() => Response.json(g2bPayload([g2bRow({ bidNtceNo: "T", bidClseDt: kstDate(0) }), g2bRow({ bidNtceNo: "Y", bidClseDt: kstDate(-1) })])));
   const r = await call("/api/g2b");
-  assert.deepEqual(r.body.items.map((i) => i.id), ["g2b-T-000", "g2b-Y-000"]);\n  assert.equal(r.body.openCount, 1); assert.equal(r.body.closedCount, 1);
+  assert.deepEqual(r.body.items.map((i) => i.id), ["g2b-T-000", "g2b-Y-000"]);
+  assert.equal(r.body.openCount, 1); assert.equal(r.body.closedCount, 1);
 });
 
 test("missing posting date stays null instead of pretending to be today", async () => {
@@ -89,10 +90,11 @@ test("Bizinfo preserves closed notices and separates open/closed counts", async 
     { seq: "3", title: "상시 모집", reqstBeginEndDe: "상시" },
   ] }));
   const r = await call("/api/bizinfo/support");
-  assert.deepEqual(r.body.items.map((i) => i.id), ["bizinfo-1", "bizinfo-3"]);
-  assert.equal(r.body.items[1].deadline, null);
+  assert.deepEqual(r.body.items.map((i) => i.id), ["bizinfo-1", "bizinfo-2", "bizinfo-3"]);
+  assert.equal(r.body.items[2].deadline, null);
+  assert.equal(r.body.rawCount, 3); assert.equal(r.body.filteredCount, 3);
+  assert.equal(r.body.openCount, 2); assert.equal(r.body.closedCount, 1);
 });
-
 test("Bizinfo 200 with HTML block page is a failure", async () => {
   mockFetch(() => new Response("<!DOCTYPE html><html>Access Denied</html>", { status: 200 }));
   const r = await call("/api/bizinfo/events");
