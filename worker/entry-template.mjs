@@ -59,7 +59,7 @@ async function getG2B(env) {
     return {rows,totalCount:Number(body.totalCount)||0};
   };
   const first=await fetchPage(1);
-  if (first.error) return response({ok:false,source:"나라장터",layer:"upstream",error:first.error,items:[]},502);
+  if (first.error) return response({ok:false,source:"나라장터",layer:"upstream",upstreamStatus:first.upstreamStatus||null,error:first.error,items:[]},502);
   const pageCount=Math.min(5,Math.max(1,Math.ceil((first.totalCount||first.rows.length)/100)));
   const rest=pageCount>1?await Promise.all(Array.from({length:pageCount-1},(_,i)=>fetchPage(i+2))):[];
   const failed=rest.find(page=>page.error);
