@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../worker/index.js";
 
-const ENV = { G2B_SERVICE_KEY: "dummy", BIZINFO_SUPPORT_KEY: "dummy", BIZINFO_EVENT_KEY: "dummy" };
+const ENV = { G2B_SERVICE_KEY: "dummy", BIZINFO_SUPPORT_KEY: "dummy", BIZINFO_EVENT_KEY: "dummy", G2B_DETAIL_DELAY_MS: "0" };
 const realFetch = globalThis.fetch;
 function mockFetch(fn) { globalThis.fetch = async (url, init) => fn(String(url), init); }
 test.afterEach(() => { globalThis.fetch = realFetch; });
