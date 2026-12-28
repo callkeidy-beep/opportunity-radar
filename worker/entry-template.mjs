@@ -58,7 +58,7 @@ async function getG2B(env) {
     if (parsed.error) return {error:parsed.error};
     const payload=parsed.payload, head=payload?.response?.header, body=payload?.response?.body;
     if (head && !["00","0"].includes(String(head.resultCode))) return {error:`조달청 API 코드 ${head.resultCode||"확인 불가"}: ${head.resultMsg||"요청 실패"}`};
-    if (!body || typeof body!=="object") return {error:"조달청 응답에 response.body가 없습니다.",responseKeys:Object.keys(payload?.response||{}),payloadKeys:Object.keys(payload||{}),upstreamMessage:safeUpstreamMessage(payload?.reqErr||payload?.message||payload?.error||payload?.response?.header?.resultMsg,env.G2B_SERVICE_KEY)};
+    if (!body || typeof body!=="object") return {error:"조달청 응답에 response.body가 없습니다.",responseKeys:Object.keys(payload?.response||{}),payloadKeys:Object.keys(payload||{}),upstreamMessage:safeUpstreamMessage(payload?.reqErr||payload?.message||payload?.error||payload?.response?.header?.resultMsg||payload?.["nkoneps.com.response.ResponseError"],env.G2B_SERVICE_KEY)};
     let rows=body.items??[];
     if (!Array.isArray(rows) && rows && typeof rows==="object" && rows.item!==undefined) rows=rows.item;
     if (!Array.isArray(rows)) rows=rows?[rows]:[];
