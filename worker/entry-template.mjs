@@ -11,10 +11,10 @@ function dateOnly(value) {
   return raw.length>=8 ? `${raw.slice(0,4)}-${raw.slice(4,6)}-${raw.slice(6,8)}` : null;
 }
 function currentKstWindow() {
-  const kstNow = new Date(Date.now()+9*60*60*1000);
-  const end = kstNow.toISOString().slice(0,10).replaceAll("-","");
-  const start = new Date(kstNow.getTime()-7*24*60*60*1000).toISOString().slice(0,10).replaceAll("-","");
-  return { begin:`${start}0000`, end:`${end}2359` };
+  const end = new Date(Date.now()+9*60*60*1000);
+  const start = new Date(end.getTime()-7*24*60*60*1000);
+  const format = d => d.toISOString().slice(0,16).replace(/[-:T]/g,"");
+  return { begin:format(start), end:format(end) };
 }
 async function readJsonOrApiError(upstream,label) {
   const text=await upstream.text();
@@ -57,8 +57,15 @@ async function getG2B(env) {
     const parsed=await readJsonOrApiError(upstream,"조달청 API");
     if (parsed.error) return {error:parsed.error};
     const payload=parsed.payload, head=payload?.response?.header, body=payload?.response?.body;
+    const gatewayError=payload?.["nkoneps.com.response.ResponseError"];
+    if (gatewayError) {
+      let detail=gatewayError;
+      if (typeof detail==="string") { try { detail=JSON.parse(detail); } catch {} }
+      const gatewayHeader=detail?.header||{};
+      return {error:`조달청 API 코드 ${gatewayHeader.resultCode||"확인 불가"}: ${gatewayHeader.resultMsg||"게이트웨이 오류"}`,upstreamMessage:safeUpstreamMessage(detail,env.G2B_SERVICE_KEY),payloadKeys:Object.keys(payload||{})};
+    }
     if (head && !["00","0"].includes(String(head.resultCode))) return {error:`조달청 API 코드 ${head.resultCode||"확인 불가"}: ${head.resultMsg||"요청 실패"}`};
-    if (!body || typeof body!=="object") return {error:"조달청 응답에 response.body가 없습니다.",responseKeys:Object.keys(payload?.response||{}),payloadKeys:Object.keys(payload||{}),upstreamMessage:safeUpstreamMessage(payload?.reqErr||payload?.message||payload?.error||payload?.response?.header?.resultMsg||payload?.["nkoneps.com.response.ResponseError"],env.G2B_SERVICE_KEY)};
+    if (!body || typeof body!=="object") return {error:"조달청 응답에 response.body가 없습니다.",responseKeys:Object.keys(payload?.response||{}),payloadKeys:Object.keys(payload||{}),upstreamMessage:safeUpstreamMessage(payload?.reqErr||payload?.message||payload?.error||payload?.response?.header?.resultMsg,env.G2B_SERVICE_KEY)};
     let rows=body.items??[];
     if (!Array.isArray(rows) && rows && typeof rows==="object" && rows.item!==undefined) rows=rows.item;
     if (!Array.isArray(rows)) rows=rows?[rows]:[];
