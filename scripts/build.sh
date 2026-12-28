@@ -11,3 +11,5 @@ if [[ -f "$root/.openai/hosting.json" ]]; then
 fi
 mkdir -p "$root/public"
 cp "$root/app/index.html" "$root/public/index.html"
+# Run fixture-based API and parser tests as part of every Vercel build.
+node --test "$root"/tests/*.test.mjs
