@@ -102,9 +102,13 @@ test("Bizinfo 200 with HTML block page is a failure", async () => {
 });
 
 
-test("G2B pages through source totalCount and reports raw vs matched", async () => {
+test("G2B pages through source totalCount, uses a seven-day window, and reports raw vs matched", async () => {
   mockFetch((url) => {
-    const page = Number(new URL(url).searchParams.get("pageNo"));
+    const u = new URL(url);
+    assert.equal(u.searchParams.has("serviceKey"), true);
+    const stamp = value => Date.UTC(Number(value.slice(0,4)),Number(value.slice(4,6))-1,Number(value.slice(6,8)),Number(value.slice(8,10)),Number(value.slice(10,12)));
+    assert.ok(stamp(u.searchParams.get("inqryEndDt"))-stamp(u.searchParams.get("inqryBgnDt")) <= 7*24*60*60*1000);
+    const page = Number(u.searchParams.get("pageNo"));
     const rows = page === 1 ? [g2bRow({ bidNtceNo: "P1" })] : [g2bRow({ bidNtceNo: "P2", bidNtceNm: "광고 캠페인 영상 제작 용역" })];
     return Response.json({ response: { header: { resultCode: "00" }, body: { totalCount: 150, items: rows } } });
   });
@@ -112,6 +116,14 @@ test("G2B pages through source totalCount and reports raw vs matched", async () 
   assert.equal(r.body.pagesFetched, 2);
   assert.equal(r.body.rawCount, 2);
   assert.equal(r.body.filteredCount, 2);
+});
+
+
+test("G2B gateway range error is returned as a readable API error", async () => {
+  mockFetch(() => Response.json({ "nkoneps.com.response.ResponseError": JSON.stringify({ header: { resultCode: "07", resultMsg: "입력범위값 초과 에러" } }) }));
+  const r = await call("/api/g2b");
+  assert.equal(r.status, 502);
+  assert.match(r.body.error, /입력범위값 초과 에러/);
 });
 
 test("Bizinfo supports documented jsonArray.item object shape and total count", async () => {
