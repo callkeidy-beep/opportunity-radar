@@ -11,10 +11,10 @@ function dateOnly(value) {
   return raw.length>=8 ? `${raw.slice(0,4)}-${raw.slice(4,6)}-${raw.slice(6,8)}` : null;
 }
 function currentKstWindow() {
-  const end = new Date(Date.now()+9*60*60*1000);
-  const start = new Date(end.getTime()-7*24*60*60*1000);
-  const format = d => d.toISOString().slice(0,16).replace(/[-:T]/g,"");
-  return { begin:format(start), end:format(end) };
+  const kstNow = new Date(Date.now()+9*60*60*1000);
+  const end = kstNow.toISOString().slice(0,10).replaceAll("-","");
+  const start = new Date(kstNow.getTime()-6*24*60*60*1000).toISOString().slice(0,10).replaceAll("-","");
+  return { begin:`${start}0000`, end:`${end}2359` };
 }
 async function readJsonOrApiError(upstream,label) {
   const text=await upstream.text();
