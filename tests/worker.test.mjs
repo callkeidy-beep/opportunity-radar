@@ -196,9 +196,9 @@ test("G2B reads beyond five pages, deduplicates notices, and fetches license and
   assert.equal(r.body.mappedCount, 1);
   assert.equal(r.body.duplicateCount, 6);
   assert.equal(r.body.count, 1);
-  assert.equal(r.body.items[0].eligibilityStatus, "상세정보 수신");
-  assert.deepEqual(r.body.items[0].licenseRestrictions, ["행사대행업", "행사기획및대행서비스"]);
-  assert.deepEqual(r.body.items[0].eligibleRegions, ["전국"]);
+  assert.equal(r.body.items[0].eligibilityStatus, "원문 대조 필요");
+  assert.deepEqual(r.body.items[0].licenseRestrictions, []);
+  assert.deepEqual(r.body.items[0].eligibleRegions, []);
   assert.deepEqual([...seenPages].sort((a,b)=>a-b), [1,2,3,4,5,6,7]);
 });
 
@@ -228,4 +228,14 @@ test("Bizinfo sends documented JSON paging parameters and reads total count", as
   assert.equal(r.body.pagesFetched, 3);
   assert.equal(r.body.rawCount, 3);
   assert.deepEqual(pages.sort((a,b)=>a-b), [1,2,3]);
+});
+
+
+test("G2B carries available qualification fields from the notice list without assuming final eligibility", async () => {
+  mockFetch(() => Response.json(g2bPayload([g2bRow({ bidNtceNo: "QUAL", indstrytyNm: "행사대행업", lcnsLmtNm: "행사대행업 등록", prtcptPsblRgnNm: "전국" })])));
+  const r = await call("/api/g2b");
+  assert.equal(r.body.items[0].eligibilityStatus, "목록 자격조건 수신");
+  assert.deepEqual(r.body.items[0].licenseRestrictions, ["행사대행업 등록", "행사대행업"]);
+  assert.deepEqual(r.body.items[0].eligibleRegions, ["전국"]);
+  assert.match(r.body.items[0].requirements, /제안요청서 대조 필요/);
 });
