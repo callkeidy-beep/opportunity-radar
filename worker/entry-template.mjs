@@ -1,6 +1,21 @@
 const page = __PAGE_JSON__;
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, s-maxage=300, stale-while-revalidate=600" };
-const EVENT_TERMS = ["행사","축제","홍보","광고","콘텐츠","영상","문화","캠페인","전시","공연","포럼","컨퍼런스","박람회","마라톤","스포츠","미디어","대행","마케팅","브랜딩","디자인","SNS","온라인","방송","중계","관광","콘서트","세미나","프로모션","기념식","시상식","무대","사진","촬영","출판","인쇄","웹사이트","홈페이지","유튜브","소셜","이벤트","음향","홍보물","축하공연","전시기획","운영대행","행사운영","행사기획","홍보영상","영상제작","광고제작","콘텐츠제작"];
+function isMediaOpportunity(title, description="") {
+  const name=String(title||"").trim();
+  const haystack=(name+" "+String(description||"")).toLowerCase();
+  const excluded=/차량\s*임차|폐기물|청소|소방|전기안전|수전설비|채용|원서접수|여행사\s*선정|여행자보험|항공권|급식|식자재|운송|운반|처리\s*용역|관리\s*업무대행|유지보수|유지관리|시스템\s*유지|클라우드\s*디지털서비스|기구\s*설계|장치\s*설계|청사|시설관리|경비|방역|수집[· ]운반|현금\s*및\s*중요증서류|빔프로젝터\s*유지|민원상담|불법\s*유동광고물\s*정비|정비\s*용역|위탁관리|임차|소방안전|청소관리|유지·운영\s*용역|여행용역/i;
+  if (!name || excluded.test(name)) return false;
+  const included=/행사|축제|박람회|공연|음악회|전시|포럼|컨퍼런스|세미나|시상식|기념식|회의\s*대행|행사\s*통합|행사\s*운영|행사운영|행사기획|문화행사|생태관광\s*프로그램|SNS|동영상|영상|콘텐츠|홍보|광고|마케팅|브랜드|편집디자인|소식지|방송콘텐츠|방송미디어|출판|보고서\s*발간|K-박람회|교육\s*콘텐츠|프로모션|캠페인|온라인\s*홍보|덕수궁|석조전|고궁/i;
+  return included.test(haystack);
+}
+function mediaFitScore(title) {
+  const value=String(title||"");
+  if (/행사|축제|박람회|공연|음악회|전시|포럼|컨퍼런스|세미나|시상식|기념식|회의\s*대행|생태관광|덕수궁|석조전|고궁/i.test(value)) return 90;
+  if (/광고|홍보|마케팅|브랜드|SNS|캠페인|프로모션/i.test(value)) return 88;
+  if (/콘텐츠|영상|동영상|방송|출판|보고서\s*발간|소식지|편집디자인|교육\s*콘텐츠/i.test(value)) return 86;
+  return 78;
+}
+
 const NOTICE_TERMS = /(지원|공모|모집|행사|입찰|용역|콘텐츠|마케팅|홍보|영상|축제|협력|선정|문화|미디어)/;
 const response = (data, status=200) => new Response(JSON.stringify(data), { status, headers: status>=400||data?.ok===false ? {"content-type":"application/json; charset=utf-8","cache-control":"no-store"} : JSON_HEADERS });
 const privateResponse = (data, status=200) => new Response(JSON.stringify(data), { status, headers: {"content-type":"application/json; charset=utf-8","cache-control":"no-store"} });
@@ -33,7 +48,7 @@ function safeUpstreamMessage(value, secret="") {
 }
 function toG2BItem(x) {
   const title=String(x.bidNtceNm||x.bidNtceNmEng||"").replace(/<[^>]*>/g,"").trim();
-  if (!title || !EVENT_TERMS.some(term=>title.includes(term))) return null;
+  if (!title) return null;
   const close=dateOnly(x.bidClseDt||x.bidClseDtFmt);
   const id=`g2b-${x.bidNtceNo||title}-${x.bidNtceOrd||"0"}`;
   const date=dateOnly(x.ntceDt||x.bidNtceDt||x.bidNtceRegDt) || null;
@@ -42,7 +57,7 @@ function toG2BItem(x) {
   const org=x.ntceInsttNm||x.dminsttNm||"나라장터 공고기관";
   const detail=x.bidNtceDtlUrl||"https://www.g2b.go.kr/";
   const field=/광고|홍보|마케팅|브랜딩|캠페인|프로모션/.test(title)?"광고·마케팅":/행사|축제|공연|전시|마라톤|스포츠|포럼|컨퍼런스|박람회|콘서트|세미나|기념식|시상식|이벤트/.test(title)?"행사·축제":"콘텐츠·미디어";
-  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:/광고|홍보|마케팅|브랜딩|캠페인|프로모션/.test(title)?88:/행사|축제|공연|전시|포럼|컨퍼런스|박람회|콘서트|세미나|콘텐츠|미디어|영상/.test(title)?90:76,open:!close||new Date(close+"T23:59:59+09:00")>=new Date(),link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
+  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:mediaFitScore(title),open:!close||new Date(close+"T23:59:59+09:00")>=new Date(),link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
 }
 async function getG2B(env) {
   if (!env.G2B_SERVICE_KEY) return response({ok:false,source:"나라장터",error:"API 서비스 키가 설정되지 않았습니다.",items:[]},503);
@@ -79,10 +94,13 @@ async function getG2B(env) {
   const pages=[first,...rest.filter(page=>!page.error)];
   const rows=pages.flatMap(page=>page.rows);
   const mapped=rows.map(toG2BItem).filter(Boolean);
-  const items=mapped.slice(0,250);
-  const openCount=mapped.filter(item=>item.open).length;
-  const closedCount=mapped.length-openCount;
-  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:mapped.length,excludedCount:rows.length-mapped.length,openCount,closedCount,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,partial:!!failed,warning:failed?.error||null,items});
+  const filtered=mapped.filter(item=>isMediaOpportunity(item.title,item.description));
+  const items=filtered.slice(0,250);
+  const openCount=items.filter(item=>item.open).length;
+  const closedCount=items.length-openCount;
+  const totalPages=Math.ceil((first.totalCount||first.rows.length)/100);
+  const truncated=pageCount<totalPages;
+  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,partial:!!failed||truncated,warning:failed?.error||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 나머지 페이지는 다음 동기화에서 확인해야 합니다."):null),items});
 }
 
 function recentTradeMonths() {
@@ -193,10 +211,13 @@ async function getBizinfo(env, kind) {
   const rows=pages.flatMap(page=>page.rows);
   const mapper=isEvent?mapBizinfoEvent:mapBizinfoSupport;
   const mapped=rows.map(mapper).filter(Boolean);
-  const items=mapped.slice(0,250);
-  const openCount=mapped.filter(item=>item.open).length;
-  const closedCount=mapped.length-openCount;
-  return response({ok:true,source,updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:mapped.length,excludedCount:rows.length-mapped.length,openCount,closedCount,sourceTotalCount:first.totalCount||null,responseShape:first.path,responseKeys:first.keys,pagesFetched:pages.length,partial:!!failed,warning:failed?.error||null,items});
+  const filtered=mapped.filter(item=>isMediaOpportunity(item.title,item.description));
+  const items=filtered.slice(0,250);
+  const openCount=items.filter(item=>item.open).length;
+  const closedCount=items.length-openCount;
+  const totalPages=Math.ceil((first.totalCount||first.rows.length)/100);
+  const truncated=pageCount<totalPages;
+  return response({ok:true,source,updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,sourceTotalCount:first.totalCount||null,responseShape:first.path,responseKeys:first.keys,pagesFetched:pages.length,partial:!!failed||truncated,warning:failed?.error||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 나머지 페이지는 다음 동기화에서 확인해야 합니다."):null),items});
 }
 async function getCultureRss(feed="notice") {
   const endpoint=feed==="press"?"https://www.mcst.go.kr/common/rss/press.jsp":"https://www.mcst.go.kr/common/rss/notice.jsp";
