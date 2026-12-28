@@ -87,8 +87,8 @@ test("timeout / network error → 502", async () => {
 test("Bizinfo preserves closed notices and separates open/closed counts", async () => {
   mockFetch(() => Response.json({ jsonArray: [
     { seq: "1", title: "콘텐츠 기업 지원", reqstBeginEndDe: `20260101 ~ ${kstDate(3).replaceAll("-", "")}` },
-    { seq: "2", title: "지난 공고", reqstBeginEndDe: "20200101 ~ 20200201" },
-    { seq: "3", title: "상시 모집", reqstBeginEndDe: "상시" },
+    { seq: "2", title: "지난 행사 운영 지원", reqstBeginEndDe: "20200101 ~ 20200201" },
+    { seq: "3", title: "상시 문화행사", reqstBeginEndDe: "상시" },
   ] }));
   const r = await call("/api/bizinfo/support");
   assert.deepEqual(r.body.items.map((i) => i.id), ["bizinfo-1", "bizinfo-2", "bizinfo-3"]);
@@ -139,7 +139,7 @@ test("G2B relevance filter keeps media tenders and excludes operational noise", 
   assert.equal(r.body.mappedCount, 3);
   assert.equal(r.body.filteredCount, 2);
   assert.equal(r.body.excludedCount, 1);
-  assert.deepEqual(r.body.items.map(item => item.id), ["g2b-MEDIA-0", "g2b-EVENT-0"]);
+  assert.deepEqual(r.body.items.map(item => item.id), ["g2b-MEDIA-000", "g2b-EVENT-000"]);
 });
 
 test("Bizinfo supports documented jsonArray.item object shape and total count", async () => {
