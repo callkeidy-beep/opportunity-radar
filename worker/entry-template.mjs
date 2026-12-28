@@ -25,6 +25,12 @@ async function readJsonOrApiError(upstream,label) {
   if (/<html/i.test(text)) return {error:`${label}가 JSON 대신 HTML 페이지를 돌려줬습니다. 차단·점검·주소 변경 여부를 확인하세요.`};
   return {error:`${label} 응답 형식을 확인할 수 없습니다.`};
 }
+function safeUpstreamMessage(value, secret="") {
+  let message=String(value??"").replace(/\s+/g," ").trim();
+  if (secret) message=message.split(secret).join("[redacted]");
+  message=message.replace(/(crtfcKey|serviceKey|ServiceKey)=([^&\s]+)/gi,"$1=[redacted]");
+  return message.slice(0,240);
+}
 function toG2BItem(x) {
   const title=String(x.bidNtceNm||x.bidNtceNmEng||"").replace(/<[^>]*>/g,"").trim();
   if (!title || !EVENT_TERMS.some(term=>title.includes(term))) return null;
@@ -43,7 +49,7 @@ async function getG2B(env) {
   const {begin,end}=currentKstWindow();
   const fetchPage=async(pageNo)=>{
     const u=new URL("https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoServc02");
-    for (const [k,v] of Object.entries({ServiceKey:env.G2B_SERVICE_KEY,type:"json",inqryDiv:"1",inqryBgnDt:begin,inqryEndDt:end,pageNo:String(pageNo),numOfRows:"100"})) u.searchParams.set(k,v);
+    for (const [k,v] of Object.entries({serviceKey:env.G2B_SERVICE_KEY,type:"json",inqryDiv:"1",inqryBgnDt:begin,inqryEndDt:end,pageNo:String(pageNo),numOfRows:"100"})) u.searchParams.set(k,v);
     let upstream;
     try { upstream=await fetch(u.toString(),{headers:{accept:"application/json"},cf:{cacheTtl:300,cacheEverything:true},signal:AbortSignal.timeout(12000)}); }
     catch { return {error:"조달청 API에 연결하지 못했습니다."}; }
@@ -52,14 +58,14 @@ async function getG2B(env) {
     if (parsed.error) return {error:parsed.error};
     const payload=parsed.payload, head=payload?.response?.header, body=payload?.response?.body;
     if (head && !["00","0"].includes(String(head.resultCode))) return {error:`조달청 API 코드 ${head.resultCode||"확인 불가"}: ${head.resultMsg||"요청 실패"}`};
-    if (!body || typeof body!=="object") return {error:"조달청 응답에 response.body가 없습니다."};
+    if (!body || typeof body!=="object") return {error:"조달청 응답에 response.body가 없습니다.",responseKeys:Object.keys(payload?.response||{}),payloadKeys:Object.keys(payload||{}),upstreamMessage:safeUpstreamMessage(payload?.reqErr||payload?.message||payload?.error||payload?.response?.header?.resultMsg,env.G2B_SERVICE_KEY)};
     let rows=body.items??[];
     if (!Array.isArray(rows) && rows && typeof rows==="object" && rows.item!==undefined) rows=rows.item;
     if (!Array.isArray(rows)) rows=rows?[rows]:[];
     return {rows,totalCount:Number(body.totalCount)||0};
   };
   const first=await fetchPage(1);
-  if (first.error) return response({ok:false,source:"나라장터",layer:"upstream",upstreamStatus:first.upstreamStatus||null,error:first.error,items:[]},502);
+  if (first.error) return response({ok:false,source:"나라장터",layer:"upstream",upstreamStatus:first.upstreamStatus||null,responseKeys:first.responseKeys||[],payloadKeys:first.payloadKeys||[],upstreamMessage:first.upstreamMessage||null,error:first.error,items:[]},502);
   const pageCount=Math.min(5,Math.max(1,Math.ceil((first.totalCount||first.rows.length)/100)));
   const rest=pageCount>1?await Promise.all(Array.from({length:pageCount-1},(_,i)=>fetchPage(i+2))):[];
   const failed=rest.find(page=>page.error);
@@ -167,12 +173,12 @@ async function getBizinfo(env, kind) {
     const parsed=await readJsonOrApiError(upstream,"기업마당 API");
     if (parsed.error) return {error:parsed.error};
     const extracted=bizinfoRows(parsed.payload);
-    if (!extracted.valid) return {error:"기업마당 응답 구조에서 공고 항목(jsonArray.item 등)을 찾지 못했습니다.",shape:"unrecognized",keys:Object.keys(parsed.payload||{})};
+    if (!extracted.valid) return {error:"기업마당 응답 구조에서 공고 항목(jsonArray.item 등)을 찾지 못했습니다.",shape:"unrecognized",keys:Object.keys(parsed.payload||{}),upstreamMessage:safeUpstreamMessage(parsed.payload?.reqErr||parsed.payload?.message||parsed.payload?.error||parsed.payload?.msg,serviceKey)};
     const total=Number(extracted.rows.find(row=>row&&row.totCnt)?.totCnt||parsed.payload?.jsonArray?.totCnt||0);
     return {rows:extracted.rows,path:extracted.path,totalCount:total,keys:Object.keys(parsed.payload||{})};
   };
   const first=await fetchPage(1);
-  if (first.error) return response({ok:false,source,layer:"upstream",error:first.error,responseShape:first.shape||null,responseKeys:first.keys||[],items:[]},502);
+  if (first.error) return response({ok:false,source,layer:"upstream",error:first.error,responseShape:first.shape||null,responseKeys:first.keys||[],upstreamMessage:first.upstreamMessage||null,items:[]},502);
   const pageCount=Math.min(5,Math.max(1,Math.ceil((first.totalCount||first.rows.length)/100)));
   const rest=pageCount>1?await Promise.all(Array.from({length:pageCount-1},(_,i)=>fetchPage(i+2))):[];
   const failed=rest.find(page=>page.error);
