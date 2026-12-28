@@ -130,7 +130,7 @@ test("Bizinfo event API maps official eventPeriod and bizinfoUrl fields", async 
   assert.equal(r.body.items[0].start, "2026-12-30");
   assert.equal(r.body.items[0].link, "https://www.bizinfo.go.kr/event/E1");
 });
-\ntest("custom source rejects non-.go.kr hosts (SSRF guard)", async () => {
+test("custom source rejects non-.go.kr hosts (SSRF guard)", async () => {
   const r = await worker.fetch(new Request("https://radar.test/api/custom-source", { method: "POST", body: JSON.stringify({ name: "x", url: "https://169.254.169.254/latest" }) }), ENV);
   assert.equal(r.status, 400);
 });
