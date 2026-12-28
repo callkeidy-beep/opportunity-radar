@@ -41,6 +41,17 @@ test("Bizinfo legacy shape jsonArray.item also parses", async () => {
   assert.equal(r.body.count, 1);
 });
 
+
+test("G2B missing closing date is unknown, not open or closed", async () => {
+  mockFetch(() => Response.json(g2bPayload([g2bRow({ bidNtceNo: "NOEND", bidClseDt: "" })])));
+  const r = await call("/api/g2b");
+  assert.equal(r.body.count, 1);
+  assert.equal(r.body.openCount, 0);
+  assert.equal(r.body.closedCount, 0);
+  assert.equal(r.body.unknownCount, 1);
+  assert.equal(r.body.items[0].open, null);
+});
+
 test("G2B zero rows is ok:true count 0 (distinct from failure)", async () => {
   mockFetch(() => Response.json(g2bPayload([])));
   const r = await call("/api/g2b");
