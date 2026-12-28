@@ -69,7 +69,7 @@ async function fetchG2BEligibility(env, operation, item) {
   const u=new URL("https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/"+operation);
   for(const [k,v] of Object.entries({serviceKey:env.G2B_SERVICE_KEY,type:"json",inqryDiv:"2",bidNtceNo:item.id.replace(/^g2b-/,"").replace(/-\d+$/,""),bidNtceOrd:item.id.match(/-(\d+)$/)?.[1]||"000",pageNo:"1",numOfRows:"100"})) u.searchParams.set(k,v);
   try {
-    const upstream=await fetch(u.toString(),{headers:{accept:"application/json"},signal:AbortSignal.timeout(10000)});
+    const upstream=await fetch(u.toString(),{headers:{accept:"application/json"},cf:{cacheTtl:300,cacheEverything:true},signal:AbortSignal.timeout(10000)});
     if(!upstream.ok) return {error:"HTTP "+upstream.status};
     const parsed=await readJsonOrApiError(upstream,"나라장터 참가자격 상세 API");
     if(parsed.error) return {error:parsed.error};
@@ -82,26 +82,32 @@ async function fetchG2BEligibility(env, operation, item) {
   } catch { return {error:"상세 자격정보 API 연결 실패"}; }
 }
 async function enrichG2BEligibility(env, items) {
-  const enriched=[];
-  for(let start=0;start<items.length;start+=5){
-    const batch=await Promise.all(items.slice(start,start+5).map(async item=>{
-      const [licenses,regions]=await Promise.all([
-        fetchG2BEligibility(env,"getBidPblancListInfoLicenseLimit02",item),
-        fetchG2BEligibility(env,"getBidPblancListInfoPrtcptPsblRgn02",item)
-      ]);
-      if(licenses.error||regions.error){
-        return {...item,eligibilityStatus:"확인 필요",eligibilityDetailError:[licenses.error,regions.error].filter(Boolean).join(" / "),requirements:"입찰참가자격·면허제한·참가지역 상세 API 확인에 실패했습니다. 공고 원문과 제안요청서를 확인해야 합니다."};
-      }
-      const licenseRows=licenses.rows||[], regionRows=regions.rows||[];
-      const licenseNames=[...new Set(licenseRows.flatMap(row=>[row.lcnsLmtNm,row.permsnIndstrytyList,row.indstrytyNm].filter(Boolean).map(String)))];
-      const regionNames=[...new Set(regionRows.map(row=>row.prtcptPsblRgnNm||row.prtcptLmtRgnNm).filter(Boolean).map(String))];
-      const status="상세정보 수신";
-      const detail=[licenseNames.length?"면허·업종 제한: "+licenseNames.join(", "):"면허·업종 제한정보 응답 없음",regionNames.length?"참가 가능 지역: "+regionNames.join(", "):"참가 가능 지역정보 응답 없음"];
-      return {...item,eligibilityStatus:status,licenseRestrictionCount:licenseRows.length,eligibleRegionCount:regionRows.length,licenseRestrictions:licenseNames,eligibleRegions:regionNames,requirements:detail.join(" / ")+" — 최종 자격은 공고문·첨부 제안요청서 원문 대조 필요"};
-    }));
-    enriched.push(...batch);
+  const delayMs=env.G2B_DETAIL_DELAY_MS!==undefined?Math.max(0,Number(env.G2B_DETAIL_DELAY_MS)||0):1100;
+  const maxChecks=5;
+  const eligibleCandidates=items.filter(item=>item.open===true).slice(0,maxChecks);
+  const checked=new Map();
+  let lastCallAt=0;
+  const pacedFetch=async(operation,item)=>{
+    const wait=delayMs-(Date.now()-lastCallAt);
+    if(lastCallAt&&wait>0) await new Promise(resolve=>setTimeout(resolve,wait));
+    const result=await fetchG2BEligibility(env,operation,item);
+    lastCallAt=Date.now();
+    return result;
+  };
+  for(const item of eligibleCandidates){
+    const licenses=await pacedFetch("getBidPblancListInfoLicenseLimit02",item);
+    const regions=await pacedFetch("getBidPblancListInfoPrtcptPsblRgn02",item);
+    if(licenses.error||regions.error){
+      checked.set(item.id,{...item,eligibilityStatus:"확인 필요",eligibilityDetailError:[licenses.error,regions.error].filter(Boolean).join(" / "),requirements:"입찰참가자격·면허제한·참가지역 상세 API 확인에 실패했습니다. 공고 원문과 제안요청서를 확인해야 합니다."});
+      continue;
+    }
+    const licenseRows=licenses.rows||[], regionRows=regions.rows||[];
+    const licenseNames=[...new Set(licenseRows.flatMap(row=>[row.lcnsLmtNm,row.permsnIndstrytyList,row.indstrytyNm].filter(Boolean).map(String)))];
+    const regionNames=[...new Set(regionRows.map(row=>row.prtcptPsblRgnNm||row.prtcptLmtRgnNm).filter(Boolean).map(String))];
+    const detail=[licenseNames.length?"면허·업종 제한: "+licenseNames.join(", "):"면허·업종 제한정보 응답 없음",regionNames.length?"참가 가능 지역: "+regionNames.join(", "):"참가 가능 지역정보 응답 없음"];
+    checked.set(item.id,{...item,eligibilityStatus:"상세정보 수신",licenseRestrictionCount:licenseRows.length,eligibleRegionCount:regionRows.length,licenseRestrictions:licenseNames,eligibleRegions:regionNames,requirements:detail.join(" / ")+" — 최종 자격은 공고문·첨부 제안요청서 원문 대조 필요"});
   }
-  return enriched;
+  return items.map(item=>checked.get(item.id)||{...item,eligibilityStatus:item.open===true?"확인 대기":item.open===false?"마감":"기한 미확인",requirements:"참가자격 상세 조회 대기. 공고 원문과 제안요청서에서 자격·실적·지역 조건 확인 필요."});
 }
 async function getG2B(env) {
   if (!env.G2B_SERVICE_KEY) return response({ok:false,source:"나라장터",error:"API 서비스 키가 설정되지 않았습니다.",items:[]},503);
