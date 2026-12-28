@@ -13,7 +13,7 @@ function dateOnly(value) {
 function currentKstWindow() {
   const kstNow = new Date(Date.now()+9*60*60*1000);
   const end = kstNow.toISOString().slice(0,10).replaceAll("-","");
-  const start = new Date(kstNow.getTime()-14*24*60*60*1000).toISOString().slice(0,10).replaceAll("-","");
+  const start = new Date(kstNow.getTime()-7*24*60*60*1000).toISOString().slice(0,10).replaceAll("-","");
   return { begin:`${start}0000`, end:`${end}2359` };
 }
 async function readJsonOrApiError(upstream,label) {
@@ -42,7 +42,7 @@ function toG2BItem(x) {
 async function getG2B(env) {
   if (!env.G2B_SERVICE_KEY) return response({ok:false,source:"나라장터",error:"API 서비스 키가 설정되지 않았습니다.",items:[]},503);
   const {begin,end}=currentKstWindow();
-  const u=new URL("https://apis.data.go.kr/1230000/ad/BidPublicInfoService/getBidPblancListInfoServc");
+  const u=new URL("https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoServc02");
   for (const [k,v] of Object.entries({ServiceKey:env.G2B_SERVICE_KEY,type:"json",inqryDiv:"1",inqryBgnDt:begin,inqryEndDt:end,pageNo:"1",numOfRows:"100"})) u.searchParams.set(k,v);
   let upstream;
   try { upstream=await fetch(u.toString(),{headers:{accept:"application/json"},cf:{cacheTtl:300,cacheEverything:true},signal:AbortSignal.timeout(10000)}); }
