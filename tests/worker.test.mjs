@@ -21,7 +21,7 @@ test("missing key → 503, not an empty success", async () => {
   assert.equal(r.cache, "no-store", "failures must not be CDN-cached");
 });
 
-test("G2B normal response maps and keeps open notices", async () => {
+test("G2B normal response keeps source rows and reports filter diagnostics", async () => {
   mockFetch(() => Response.json(g2bPayload([g2bRow({}), g2bRow({ bidNtceNo: "R2", bidNtceNm: "도로 포장 공사" })])));
   const r = await call("/api/g2b");
   assert.equal(r.body.ok, true); assert.equal(r.body.count, 1, "non-media title filtered out");
@@ -67,7 +67,7 @@ test("G2B 200 with HTML page is a failure", async () => {
 test("deadline today (KST) is still open; yesterday is closed", async () => {
   mockFetch(() => Response.json(g2bPayload([g2bRow({ bidNtceNo: "T", bidClseDt: kstDate(0) }), g2bRow({ bidNtceNo: "Y", bidClseDt: kstDate(-1) })])));
   const r = await call("/api/g2b");
-  assert.deepEqual(r.body.items.map((i) => i.id), ["g2b-T-000"]);
+  assert.deepEqual(r.body.items.map((i) => i.id), ["g2b-T-000", "g2b-Y-000"]);\n  assert.equal(r.body.openCount, 1); assert.equal(r.body.closedCount, 1);
 });
 
 test("missing posting date stays null instead of pretending to be today", async () => {
@@ -82,7 +82,7 @@ test("timeout / network error → 502", async () => {
   assert.equal(r.status, 502); assert.equal(r.body.ok, false);
 });
 
-test("Bizinfo: closed notices dropped, no-deadline kept", async () => {
+test("Bizinfo preserves closed notices and separates open/closed counts", async () => {
   mockFetch(() => Response.json({ jsonArray: [
     { seq: "1", title: "콘텐츠 기업 지원", reqstBeginEndDe: `20260101 ~ ${kstDate(3).replaceAll("-", "")}` },
     { seq: "2", title: "지난 공고", reqstBeginEndDe: "20200101 ~ 20200201" },
@@ -99,7 +99,36 @@ test("Bizinfo 200 with HTML block page is a failure", async () => {
   assert.equal(r.body.ok, false);
 });
 
-test("custom source rejects non-.go.kr hosts (SSRF guard)", async () => {
+
+test("G2B pages through source totalCount and reports raw vs matched", async () => {
+  mockFetch((url) => {
+    const page = Number(new URL(url).searchParams.get("pageNo"));
+    const rows = page === 1 ? [g2bRow({ bidNtceNo: "P1" })] : [g2bRow({ bidNtceNo: "P2", bidNtceNm: "광고 캠페인 영상 제작 용역" })];
+    return Response.json({ response: { header: { resultCode: "00" }, body: { totalCount: 150, items: rows } } });
+  });
+  const r = await call("/api/g2b");
+  assert.equal(r.body.pagesFetched, 2);
+  assert.equal(r.body.rawCount, 2);
+  assert.equal(r.body.filteredCount, 2);
+});
+
+test("Bizinfo supports documented jsonArray.item object shape and total count", async () => {
+  mockFetch(() => Response.json({ jsonArray: { title: "기업마당", totCnt: 1, item: { seq: "X", title: "콘텐츠 제작 지원", pblancUrl: "https://www.bizinfo.go.kr/x" } } }));
+  const r = await call("/api/bizinfo/support");
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.responseShape, "jsonArray.item");
+  assert.equal(r.body.rawCount, 1);
+  assert.equal(r.body.items[0].title, "콘텐츠 제작 지원");
+});
+
+test("Bizinfo event API maps official eventPeriod and bizinfoUrl fields", async () => {
+  mockFetch(() => Response.json({ jsonArray: { title: "기업마당 행사 정보", item: [{ seq: "E1", title: "콘텐츠 마케팅 세미나", eventPeriod: "20261230 ~ 20261231", rceptPd: "20261201 ~ 20261229", bizinfoUrl: "https://www.bizinfo.go.kr/event/E1" }] } }));
+  const r = await call("/api/bizinfo/events");
+  assert.equal(r.body.ok, true);
+  assert.equal(r.body.items[0].start, "2026-12-30");
+  assert.equal(r.body.items[0].link, "https://www.bizinfo.go.kr/event/E1");
+});
+\ntest("custom source rejects non-.go.kr hosts (SSRF guard)", async () => {
   const r = await worker.fetch(new Request("https://radar.test/api/custom-source", { method: "POST", body: JSON.stringify({ name: "x", url: "https://169.254.169.254/latest" }) }), ENV);
   assert.equal(r.status, 400);
 });
