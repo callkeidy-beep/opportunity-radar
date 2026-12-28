@@ -1,6 +1,6 @@
 const page = __PAGE_JSON__;
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, s-maxage=300, stale-while-revalidate=600" };
-const EVENT_TERMS = ["행사", "축제", "운영", "홍보", "광고", "콘텐츠", "영상", "제작", "문화", "캠페인", "전시", "공연", "포럼", "컨퍼런스", "박람회", "마라톤", "스포츠", "미디어"];
+const EVENT_TERMS = ["행사","축제","홍보","광고","콘텐츠","영상","문화","캠페인","전시","공연","포럼","컨퍼런스","박람회","마라톤","스포츠","미디어","대행","마케팅","브랜딩","디자인","SNS","온라인","방송","중계","관광","콘서트","세미나","프로모션","기념식","시상식","무대","사진","촬영","출판","인쇄","웹사이트","홈페이지","유튜브","소셜","이벤트","음향","홍보물","축하공연","전시기획","운영대행","행사운영","행사기획","홍보영상","영상제작","광고제작","콘텐츠제작"];
 const NOTICE_TERMS = /(지원|공모|모집|행사|입찰|용역|콘텐츠|마케팅|홍보|영상|축제|협력|선정|문화|미디어)/;
 const response = (data, status=200) => new Response(JSON.stringify(data), { status, headers: status>=400||data?.ok===false ? {"content-type":"application/json; charset=utf-8","cache-control":"no-store"} : JSON_HEADERS });
 const privateResponse = (data, status=200) => new Response(JSON.stringify(data), { status, headers: {"content-type":"application/json; charset=utf-8","cache-control":"no-store"} });
@@ -35,28 +35,41 @@ function toG2BItem(x) {
   const budget=amount ? `${new Intl.NumberFormat("ko-KR").format(amount)}원` : "공고 원문 확인";
   const org=x.ntceInsttNm||x.dminsttNm||"나라장터 공고기관";
   const detail=x.bidNtceDtlUrl||"https://www.g2b.go.kr/";
-  const field=/축제|행사|공연|전시|마라톤|스포츠/.test(title)?"행사·축제":"콘텐츠·미디어";
-  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:/행사|축제|공연|전시|콘텐츠|미디어/.test(title)?91:78,open:!close||new Date(close+"T23:59:59+09:00")>=new Date(),link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
+  const field=/광고|홍보|마케팅|브랜딩|캠페인|프로모션/.test(title)?"광고·마케팅":/행사|축제|공연|전시|마라톤|스포츠|포럼|컨퍼런스|박람회|콘서트|세미나|기념식|시상식|이벤트/.test(title)?"행사·축제":"콘텐츠·미디어";
+  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:/광고|홍보|마케팅|브랜딩|캠페인|프로모션/.test(title)?88:/행사|축제|공연|전시|포럼|컨퍼런스|박람회|콘서트|세미나|콘텐츠|미디어|영상/.test(title)?90:76,open:!close||new Date(close+"T23:59:59+09:00")>=new Date(),link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
 }
 async function getG2B(env) {
   if (!env.G2B_SERVICE_KEY) return response({ok:false,source:"나라장터",error:"API 서비스 키가 설정되지 않았습니다.",items:[]},503);
   const {begin,end}=currentKstWindow();
-  const u=new URL("https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoServc02");
-  for (const [k,v] of Object.entries({ServiceKey:env.G2B_SERVICE_KEY,type:"json",inqryDiv:"1",inqryBgnDt:begin,inqryEndDt:end,pageNo:"1",numOfRows:"100"})) u.searchParams.set(k,v);
-  let upstream;
-  try { upstream=await fetch(u.toString(),{headers:{accept:"application/json"},cf:{cacheTtl:300,cacheEverything:true},signal:AbortSignal.timeout(10000)}); }
-  catch { return response({ok:false,source:"나라장터",error:"조달청 API에 연결하지 못했습니다.",items:[]},502); }
-  if (!upstream.ok) return response({ok:false,source:"나라장터",layer:"upstream",upstreamStatus:upstream.status,error:`조달청 API 응답 오류 (${upstream.status}).`,items:[]},502);
-  const parsed=await readJsonOrApiError(upstream,"조달청 API");
-  if (parsed.error) return response({ok:false,source:"나라장터",layer:"upstream",error:parsed.error,items:[]},502);
-  const payload=parsed.payload;
-  const head=payload?.response?.header;
-  const body=payload?.response?.body;
-  if (head && !["00","0"].includes(String(head.resultCode))) return response({ok:false,source:"나라장터",error:`조달청 API 코드 ${head.resultCode||"확인 불가"}: ${head.resultMsg||"요청 실패"}`,items:[]},502);
-  let rows=Array.isArray(body?.items)?body.items:(body?.items?.item||[]);
-  if (!Array.isArray(rows)) rows=rows?[rows]:[];
-  const items=rows.map(toG2BItem).filter(Boolean).slice(0,60);
-  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:items.length,items});
+  const fetchPage=async(pageNo)=>{
+    const u=new URL("https://apis.data.go.kr/1230000/ad/BidPublicInfoService02/getBidPblancListInfoServc02");
+    for (const [k,v] of Object.entries({ServiceKey:env.G2B_SERVICE_KEY,type:"json",inqryDiv:"1",inqryBgnDt:begin,inqryEndDt:end,pageNo:String(pageNo),numOfRows:"100"})) u.searchParams.set(k,v);
+    let upstream;
+    try { upstream=await fetch(u.toString(),{headers:{accept:"application/json"},cf:{cacheTtl:300,cacheEverything:true},signal:AbortSignal.timeout(12000)}); }
+    catch { return {error:"조달청 API에 연결하지 못했습니다."}; }
+    if (!upstream.ok) return {error:`조달청 API 응답 오류 (${upstream.status}).`,upstreamStatus:upstream.status};
+    const parsed=await readJsonOrApiError(upstream,"조달청 API");
+    if (parsed.error) return {error:parsed.error};
+    const payload=parsed.payload, head=payload?.response?.header, body=payload?.response?.body;
+    if (head && !["00","0"].includes(String(head.resultCode))) return {error:`조달청 API 코드 ${head.resultCode||"확인 불가"}: ${head.resultMsg||"요청 실패"}`};
+    if (!body || typeof body!=="object") return {error:"조달청 응답에 response.body가 없습니다."};
+    let rows=body.items??[];
+    if (!Array.isArray(rows) && rows && typeof rows==="object" && rows.item!==undefined) rows=rows.item;
+    if (!Array.isArray(rows)) rows=rows?[rows]:[];
+    return {rows,totalCount:Number(body.totalCount)||0};
+  };
+  const first=await fetchPage(1);
+  if (first.error) return response({ok:false,source:"나라장터",layer:"upstream",error:first.error,items:[]},502);
+  const pageCount=Math.min(5,Math.max(1,Math.ceil((first.totalCount||first.rows.length)/100)));
+  const rest=pageCount>1?await Promise.all(Array.from({length:pageCount-1},(_,i)=>fetchPage(i+2))):[];
+  const failed=rest.find(page=>page.error);
+  const pages=[first,...rest.filter(page=>!page.error)];
+  const rows=pages.flatMap(page=>page.rows);
+  const mapped=rows.map(toG2BItem).filter(Boolean);
+  const items=mapped.slice(0,250);
+  const openCount=mapped.filter(item=>item.open).length;
+  const closedCount=mapped.length-openCount;
+  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:mapped.length,excludedCount:rows.length-mapped.length,openCount,closedCount,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,partial:!!failed,warning:failed?.error||null,items});
 }
 
 function recentTradeMonths() {
@@ -91,11 +104,30 @@ async function getCustomsTrade(env, requestUrl) {
 }
 
 function bizinfoRows(payload) {
-  const root=payload?.jsonArray||payload?.response||payload;
-  if (Array.isArray(root)) return root;
-  let rows=root?.item||root?.items||[];
-  if (!Array.isArray(rows)) rows=rows?[rows]:[];
-  return rows;
+  const candidates=[
+    ["jsonArray.item",payload?.jsonArray?.item],
+    ["jsonArray",payload?.jsonArray],
+    ["response.body.items.item",payload?.response?.body?.items?.item],
+    ["response.body.items",payload?.response?.body?.items],
+    ["response.body.item",payload?.response?.body?.item],
+    ["response.body",payload?.response?.body],
+    ["data.items",payload?.data?.items],
+    ["data",payload?.data],
+    ["items",payload?.items],
+    ["item",payload?.item]
+  ];
+  for (const [path,value] of candidates) {
+    if (Array.isArray(value)) return {rows:value,path,valid:true};
+    if (value && typeof value==="object") {
+      for (const key of ["item","items","list","resultList"]) {
+        const nested=value[key];
+        if (Array.isArray(nested)) return {rows:nested,path:path+"."+key,valid:true};
+        if (nested && typeof nested==="object") return {rows:[nested],path:path+"."+key,valid:true};
+      }
+      if (path==="jsonArray" || path==="response.body") return {rows:[value],path,valid:true};
+    }
+  }
+  return {rows:[],path:"unrecognized",valid:false};
 }
 function periodEnd(value) {
   const text=String(value||"");
@@ -116,29 +148,41 @@ function mapBizinfoEvent(row,i) {
   if (!title) return null;
   const deadline=periodEnd(row.rceptPd||row.receptionPeriod||"");
   const id=row.seq||row.eventInfoId||`event-${i}`;
-  return {id:`bizinfo-event-${id}`,title,org:row.originOrg||row.originEngnNm||"행사 주관기관 원문 확인",source:"기업마당",field:row.lcategory||row.eventType||row.eventInfoTyNm||"행사·축제",kind:row.eventType||row.eventInfoTyNm||"행사정보",deadline,start:dateOnly(row.registDe||row.pubDate)||null,budget:"참가 조건 원문 확인",match:79,open:!deadline||new Date(deadline+"T23:59:59+09:00")>=new Date(),link:row.originUrl||row.originUrlAdres||row.bizinfoUrl||row.link||"https://www.bizinfo.go.kr/",description:cleanHtml(row.description||row.nttCn||"기업마당 행사정보 API에서 수집했습니다."),requirements:"참가 대상, 접수기간, 행사 일정과 비용을 원문에서 확인하세요.",idea:"포럼·세미나·전시 정보를 파트너 발굴과 콘텐츠 취재 기회로 검토합니다.",demo:false,live:true};
+  const eventDate=String(row.eventPeriod||row.BeginEndDe||"").match(/20\\d{2}[-./ ]?\\d{2}[-./ ]?\\d{2}/)?.[0];\n  return {id:`bizinfo-event-${id}`,title,org:row.originOrg||row.originEngnNm||"행사 주관기관 원문 확인",source:"기업마당",field:row.lcategory||row.pldirSportRealmLclasCodeNm||row.eventType||row.eventInfoTyNm||"행사·축제",kind:row.eventType||row.eventInfoTyNm||"행사정보",deadline,start:dateOnly(eventDate||row.registDe||row.pubDate)||null,budget:"참가 조건 원문 확인",match:79,open:!deadline||new Date(deadline+"T23:59:59+09:00")>=new Date(),link:row.bizinfoUrl||row.originUrl||row.originUrlAdres||row.link||"https://www.bizinfo.go.kr/",description:cleanHtml(row.description||row.nttCn||"기업마당 행사정보 API에서 수집했습니다."),requirements:"참가 대상, 접수기간, 행사 일정과 비용을 원문에서 확인하세요.",idea:"포럼·세미나·전시 정보를 파트너 발굴과 콘텐츠 취재 기회로 검토합니다.",demo:false,live:true};
 }
 async function getBizinfo(env, kind) {
   const serviceKey=kind==="event"?env.BIZINFO_EVENT_KEY:env.BIZINFO_SUPPORT_KEY;
   if (!serviceKey) return response({ok:false,source:kind,error:"기업마당 서비스 키가 필요합니다.",items:[]},503);
   const isEvent=kind==="event";
+  const source=isEvent?"기업마당 행사정보":"기업마당 지원사업";
   const endpoint=isEvent?"https://www.bizinfo.go.kr/uss/rss/bizinfoEventApi.do":"https://www.bizinfo.go.kr/uss/rss/bizinfoApi.do";
-  const u=new URL(endpoint);
-  u.searchParams.set("crtfcKey",serviceKey);
-  u.searchParams.set("dataType","json");
-  u.searchParams.set("searchCnt","100");
-  u.searchParams.set("pageUnit","100");
-  u.searchParams.set("pageIndex","1");
-  let upstream;
-  try { upstream=await fetch(u.toString(),{headers:{accept:"application/json"},cf:{cacheTtl:300,cacheEverything:true},signal:AbortSignal.timeout(10000)}); }
-  catch { return response({ok:false,source:kind,error:"기업마당 API에 연결하지 못했습니다.",items:[]},502); }
-  if (!upstream.ok) return response({ok:false,source:kind,layer:"upstream",upstreamStatus:upstream.status,error:`기업마당 API 응답 오류 (${upstream.status}).`,items:[]},502);
-  const parsed=await readJsonOrApiError(upstream,"기업마당 API");
-  if (parsed.error) return response({ok:false,source:kind,layer:"upstream",error:parsed.error,items:[]},502);
-  const payload=parsed.payload;
+  const fetchPage=async(pageIndex)=>{
+    const u=new URL(endpoint);
+    for (const [k,v] of Object.entries({crtfcKey:serviceKey,dataType:"json",searchCnt:"0",pageUnit:"100",pageIndex:String(pageIndex)})) u.searchParams.set(k,v);
+    let upstream;
+    try { upstream=await fetch(u.toString(),{headers:{accept:"application/json"},cf:{cacheTtl:300,cacheEverything:true},signal:AbortSignal.timeout(12000)}); }
+    catch { return {error:"기업마당 API에 연결하지 못했습니다."}; }
+    if (!upstream.ok) return {error:`기업마당 API 응답 오류 (${upstream.status}).`,upstreamStatus:upstream.status};
+    const parsed=await readJsonOrApiError(upstream,"기업마당 API");
+    if (parsed.error) return {error:parsed.error};
+    const extracted=bizinfoRows(parsed.payload);
+    if (!extracted.valid) return {error:"기업마당 응답 구조에서 공고 항목(jsonArray.item 등)을 찾지 못했습니다.",shape:"unrecognized",keys:Object.keys(parsed.payload||{})};
+    const total=Number(extracted.rows.find(row=>row&&row.totCnt)?.totCnt||parsed.payload?.jsonArray?.totCnt||0);
+    return {rows:extracted.rows,path:extracted.path,totalCount:total,keys:Object.keys(parsed.payload||{})};
+  };
+  const first=await fetchPage(1);
+  if (first.error) return response({ok:false,source,layer:"upstream",error:first.error,responseShape:first.shape||null,responseKeys:first.keys||[],items:[]},502);
+  const pageCount=Math.min(5,Math.max(1,Math.ceil((first.totalCount||first.rows.length)/100)));
+  const rest=pageCount>1?await Promise.all(Array.from({length:pageCount-1},(_,i)=>fetchPage(i+2))):[];
+  const failed=rest.find(page=>page.error);
+  const pages=[first,...rest.filter(page=>!page.error)];
+  const rows=pages.flatMap(page=>page.rows);
   const mapper=isEvent?mapBizinfoEvent:mapBizinfoSupport;
-  const items=bizinfoRows(payload).map(mapper).filter(Boolean).filter(item=>item.open).slice(0,80);
-  return response({ok:true,source:kind,updatedAt:new Date().toISOString(),count:items.length,items});
+  const mapped=rows.map(mapper).filter(Boolean);
+  const items=mapped.slice(0,250);
+  const openCount=mapped.filter(item=>item.open).length;
+  const closedCount=mapped.length-openCount;
+  return response({ok:true,source,updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:mapped.length,excludedCount:rows.length-mapped.length,openCount,closedCount,sourceTotalCount:first.totalCount||null,responseShape:first.path,responseKeys:first.keys,pagesFetched:pages.length,partial:!!failed,warning:failed?.error||null,items});
 }
 async function getCultureRss(feed="notice") {
   const endpoint=feed==="press"?"https://www.mcst.go.kr/common/rss/press.jsp":"https://www.mcst.go.kr/common/rss/notice.jsp";
