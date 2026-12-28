@@ -26,7 +26,7 @@ async function readJsonOrApiError(upstream,label) {
   return {error:`${label} 응답 형식을 확인할 수 없습니다.`};
 }
 function safeUpstreamMessage(value, secret="") {
-  let message=String(value??"").replace(/\s+/g," ").trim();
+  let message=(value&&typeof value==="object"?JSON.stringify(value):String(value??"")).replace(/\s+/g," ").trim();
   if (secret) message=message.split(secret).join("[redacted]");
   message=message.replace(/(crtfcKey|serviceKey|ServiceKey)=([^&\s]+)/gi,"$1=[redacted]");
   return message.slice(0,240);
