@@ -95,7 +95,7 @@ async function enrichG2BEligibility(env, items) {
       const licenseRows=licenses.rows||[], regionRows=regions.rows||[];
       const licenseNames=[...new Set(licenseRows.flatMap(row=>[row.lcnsLmtNm,row.permsnIndstrytyList,row.indstrytyNm].filter(Boolean).map(String)))];
       const regionNames=[...new Set(regionRows.map(row=>row.prtcptPsblRgnNm||row.prtcptLmtRgnNm).filter(Boolean).map(String))];
-      const status=licenseRows.length||regionRows.length?"확인 완료":"확인 완료";
+      const status="상세정보 수신";
       const detail=[licenseNames.length?"면허·업종 제한: "+licenseNames.join(", "):"면허·업종 제한정보 응답 없음",regionNames.length?"참가 가능 지역: "+regionNames.join(", "):"참가 가능 지역정보 응답 없음"];
       return {...item,eligibilityStatus:status,licenseRestrictionCount:licenseRows.length,eligibleRegionCount:regionRows.length,licenseRestrictions:licenseNames,eligibleRegions:regionNames,requirements:detail.join(" / ")+" — 최종 자격은 공고문·첨부 제안요청서 원문 대조 필요"};
     }));
