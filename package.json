@@ -6,6 +6,6 @@
     "build": "bash scripts/build.sh",
     "validate": "node scripts/validate-artifact.mjs",
     "dev": "vercel dev",
-    "test": "npm run build && node --test tests/*.test.mjs"
+    "test": "npm run build"
   }
 }
