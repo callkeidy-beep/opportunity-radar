@@ -29,7 +29,6 @@ function toG2BItem(x) {
   const title=String(x.bidNtceNm||x.bidNtceNmEng||"").replace(/<[^>]*>/g,"").trim();
   if (!title || !EVENT_TERMS.some(term=>title.includes(term))) return null;
   const close=dateOnly(x.bidClseDt||x.bidClseDtFmt);
-  if (close && new Date(close+"T23:59:59+09:00")<new Date()) return null;
   const id=`g2b-${x.bidNtceNo||title}-${x.bidNtceOrd||"0"}`;
   const date=dateOnly(x.ntceDt||x.bidNtceDt||x.bidNtceRegDt) || null;
   const amount=Number(x.asignBdgtAmt||x.presmptPrce||0);
@@ -37,7 +36,7 @@ function toG2BItem(x) {
   const org=x.ntceInsttNm||x.dminsttNm||"나라장터 공고기관";
   const detail=x.bidNtceDtlUrl||"https://www.g2b.go.kr/";
   const field=/축제|행사|공연|전시|마라톤|스포츠/.test(title)?"행사·축제":"콘텐츠·미디어";
-  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:/행사|축제|공연|전시|콘텐츠|미디어/.test(title)?91:78,open:true,link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
+  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:/행사|축제|공연|전시|콘텐츠|미디어/.test(title)?91:78,open:!close||new Date(close+"T23:59:59+09:00")>=new Date(),link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
 }
 async function getG2B(env) {
   if (!env.G2B_SERVICE_KEY) return response({ok:false,source:"나라장터",error:"API 서비스 키가 설정되지 않았습니다.",items:[]},503);
