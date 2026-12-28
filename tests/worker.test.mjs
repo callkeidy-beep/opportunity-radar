@@ -144,12 +144,13 @@ test("G2B relevance filter keeps media tenders and excludes operational noise", 
     g2bRow({ bidNtceNo: "MEDIA", bidNtceNm: "2027년 온라인 홍보 콘텐츠 제작 용역" }),
     g2bRow({ bidNtceNo: "EVENT", bidNtceNm: "2027년 과학문화 행사 통합 운영 대행 용역" }),
     g2bRow({ bidNtceNo: "NOISE", bidNtceNm: "2027년 청사 청소관리 대행 용역" }),
+    g2bRow({ bidNtceNo: "TRAVEL", bidNtceNm: "2027 KOVO 해외 교류전 여행사 선정 용역" }),
   ] } } }));
   const r = await call("/api/g2b");
-  assert.equal(r.body.rawCount, 3);
-  assert.equal(r.body.mappedCount, 3);
+  assert.equal(r.body.rawCount, 4);
+  assert.equal(r.body.mappedCount, 4);
   assert.equal(r.body.filteredCount, 2);
-  assert.equal(r.body.excludedCount, 1);
+  assert.equal(r.body.excludedCount, 2);
   assert.deepEqual(r.body.items.map(item => item.id), ["g2b-MEDIA-000", "g2b-EVENT-000"]);
 });
 
