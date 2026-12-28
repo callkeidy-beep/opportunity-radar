@@ -57,7 +57,7 @@ function toG2BItem(x) {
   const org=x.ntceInsttNm||x.dminsttNm||"나라장터 공고기관";
   const detail=x.bidNtceDtlUrl||"https://www.g2b.go.kr/";
   const field=/광고|홍보|마케팅|브랜딩|캠페인|프로모션/.test(title)?"광고·마케팅":/행사|축제|공연|전시|마라톤|스포츠|포럼|컨퍼런스|박람회|콘서트|세미나|기념식|시상식|이벤트/.test(title)?"행사·축제":"콘텐츠·미디어";
-  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:mediaFitScore(title),open:!close||new Date(close+"T23:59:59+09:00")>=new Date(),link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
+  return {id,title,org,source:"나라장터",field,kind:"용역입찰",deadline:close,start:date,budget,match:mediaFitScore(title),open:close?new Date(close+"T23:59:59+09:00")>=new Date():null,link:detail,description:`나라장터 입찰공고 API에서 수집한 용역 공고입니다. 공고기관: ${org}. 참가자격과 과업 범위는 원문과 제안요청서에서 확인하세요.`,requirements:"입찰참가자격, 유사 실적, 공동수급 허용 여부, 제출 서류와 평가 기준을 원문에서 확인",idea:"콘텐츠 기획·영상·행사 운영·온라인 홍보를 결합할 수 있는지 제안요청서의 과업 범위부터 대조합니다.",demo:false,live:true};
 }
 async function getG2B(env) {
   if (!env.G2B_SERVICE_KEY) return response({ok:false,source:"나라장터",error:"API 서비스 키가 설정되지 않았습니다.",items:[]},503);
@@ -96,11 +96,12 @@ async function getG2B(env) {
   const mapped=rows.map(toG2BItem).filter(Boolean);
   const filtered=mapped.filter(item=>isMediaOpportunity(item.title,item.description));
   const items=filtered.slice(0,250);
-  const openCount=items.filter(item=>item.open).length;
-  const closedCount=items.length-openCount;
+  const openCount=items.filter(item=>item.open===true).length;
+  const closedCount=items.filter(item=>item.open===false).length;
+  const unknownCount=items.filter(item=>item.open==null).length;
   const totalPages=Math.ceil((first.totalCount||first.rows.length)/100);
   const truncated=pageCount<totalPages;
-  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,partial:!!failed||truncated,warning:failed?.error||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 나머지 페이지는 다음 동기화에서 확인해야 합니다."):null),items});
+  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,unknownCount,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,partial:!!failed||truncated,warning:failed?.error||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 나머지 페이지는 다음 동기화에서 확인해야 합니다."):null),items});
 }
 
 function recentTradeMonths() {
@@ -213,11 +214,12 @@ async function getBizinfo(env, kind) {
   const mapped=rows.map(mapper).filter(Boolean);
   const filtered=mapped.filter(item=>isMediaOpportunity(item.title,item.description));
   const items=filtered.slice(0,250);
-  const openCount=items.filter(item=>item.open).length;
-  const closedCount=items.length-openCount;
+  const openCount=items.filter(item=>item.open===true).length;
+  const closedCount=items.filter(item=>item.open===false).length;
+  const unknownCount=items.filter(item=>item.open==null).length;
   const totalPages=Math.ceil((first.totalCount||first.rows.length)/100);
   const truncated=pageCount<totalPages;
-  return response({ok:true,source,updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,sourceTotalCount:first.totalCount||null,responseShape:first.path,responseKeys:first.keys,pagesFetched:pages.length,partial:!!failed||truncated,warning:failed?.error||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 나머지 페이지는 다음 동기화에서 확인해야 합니다."):null),items});
+  return response({ok:true,source,updatedAt:new Date().toISOString(),count:items.length,rawCount:rows.length,mappedCount:mapped.length,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,unknownCount,sourceTotalCount:first.totalCount||null,responseShape:first.path,responseKeys:first.keys,pagesFetched:pages.length,partial:!!failed||truncated,warning:failed?.error||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 나머지 페이지는 다음 동기화에서 확인해야 합니다."):null),items});
 }
 async function getCultureRss(feed="notice") {
   const endpoint=feed==="press"?"https://www.mcst.go.kr/common/rss/press.jsp":"https://www.mcst.go.kr/common/rss/notice.jsp";
