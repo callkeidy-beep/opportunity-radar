@@ -174,3 +174,58 @@ test("custom source rejects non-.go.kr hosts (SSRF guard)", async () => {
   const r = await worker.fetch(new Request("https://radar.test/api/custom-source", { method: "POST", body: JSON.stringify({ name: "x", url: "https://169.254.169.254/latest" }) }), ENV);
   assert.equal(r.status, 400);
 });
+
+
+test("G2B reads beyond five pages, deduplicates notices, and fetches license and region details", async () => {
+  const seenPages = new Set();
+  mockFetch((url) => {
+    const u = new URL(url);
+    if (u.pathname.endsWith("getBidPblancListInfoLicenseLimit02")) {
+      return Response.json({ response: { header: { resultCode: "00" }, body: { items: [{ lcnsLmtNm: "행사대행업", permsnIndstrytyList: "행사기획및대행서비스" }] } } });
+    }
+    if (u.pathname.endsWith("getBidPblancListInfoPrtcptPsblRgn02")) {
+      return Response.json({ response: { header: { resultCode: "00" }, body: { items: [{ prtcptPsblRgnNm: "전국" }] } } });
+    }
+    const page = Number(u.searchParams.get("pageNo"));
+    seenPages.add(page);
+    return Response.json({ response: { header: { resultCode: "00" }, body: { totalCount: 650, items: [g2bRow({ bidNtceNo: "DUP", bidNtceOrd: "000" })] } } });
+  });
+  const r = await call("/api/g2b");
+  assert.equal(r.body.pagesFetched, 7);
+  assert.equal(r.body.rawCount, 7);
+  assert.equal(r.body.mappedCount, 1);
+  assert.equal(r.body.duplicateCount, 6);
+  assert.equal(r.body.count, 1);
+  assert.equal(r.body.items[0].eligibilityStatus, "상세정보 수신");
+  assert.deepEqual(r.body.items[0].licenseRestrictions, ["행사대행업", "행사기획및대행서비스"]);
+  assert.deepEqual(r.body.items[0].eligibleRegions, ["전국"]);
+  assert.deepEqual([...seenPages].sort((a,b)=>a-b), [1,2,3,4,5,6,7]);
+});
+
+test("Bizinfo reports reqErr payload safely instead of treating it as an empty list", async () => {
+  mockFetch(() => Response.json({ reqErr: "Invalid crtfcKey: authentication denied" }));
+  const r = await call("/api/bizinfo/support");
+  assert.equal(r.status, 502);
+  assert.equal(r.body.ok, false);
+  assert.equal(r.body.responseShape, "unrecognized");
+  assert.match(r.body.error, /reqErr/);
+  assert.match(r.body.upstreamMessage, /authentication denied/);
+});
+
+test("Bizinfo sends documented JSON paging parameters and reads total count", async () => {
+  const pages = [];
+  mockFetch((url) => {
+    const u = new URL(url);
+    assert.equal(u.searchParams.get("dataType"), "json");
+    assert.equal(u.searchParams.get("searchCnt"), "100");
+    assert.equal(u.searchParams.get("pageUnit"), "100");
+    pages.push(Number(u.searchParams.get("pageIndex")));
+    const page = Number(u.searchParams.get("pageIndex"));
+    return Response.json({ jsonArray: { totCnt: 201, item: [{ seq: "S"+page, title: "문화 콘텐츠 지원사업", reqstBeginEndDe: "상시" }] } });
+  });
+  const r = await call("/api/bizinfo/support");
+  assert.equal(r.body.sourceTotalCount, 201);
+  assert.equal(r.body.pagesFetched, 3);
+  assert.equal(r.body.rawCount, 3);
+  assert.deepEqual(pages.sort((a,b)=>a-b), [1,2,3]);
+});
