@@ -162,7 +162,7 @@ async function getG2B(env) {
   const closedCount=enriched.filter(item=>item.open===false).length;
   const unknownCount=enriched.filter(item=>item.open==null).length;
   const truncated=targetPages<totalPages;
-  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:enriched.length,rawCount:rows.length,mappedCount:mapped.length,duplicateCount,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,unknownCount,eligibilityDetailFetchedCount:enriched.filter(item=>item.eligibilityStatus==="상세정보 수신").length,eligibilityReviewCount:enriched.length,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,pageLimit,partial:!!pageError||truncated,warning:pageError||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 페이지 상한 "+pageLimit+"에 도달했습니다."):null),items:enriched});
+  return response({ok:true,source:"나라장터",updatedAt:new Date().toISOString(),count:enriched.length,rawCount:rows.length,mappedCount:mapped.length,duplicateCount,filteredCount:filtered.length,excludedCount:mapped.length-filtered.length,openCount,closedCount,unknownCount,eligibilityDetailFetchedCount:enriched.filter(item=>item.eligibilityStatus==="상세정보 수신").length,eligibilityPendingCount:enriched.filter(item=>item.eligibilityStatus==="확인 대기").length,eligibilityErrorCount:enriched.filter(item=>item.eligibilityStatus==="확인 필요").length,eligibilityReviewCount:enriched.length,sourceTotalCount:first.totalCount||null,pagesFetched:pages.length,pageLimit,partial:!!pageError||truncated,warning:pageError||(truncated?("원천 "+first.totalCount+"건 중 "+rows.length+"건만 조회했습니다. 페이지 상한 "+pageLimit+"에 도달했습니다."):null),items:enriched});
 }
 
 function recentTradeMonths() {
